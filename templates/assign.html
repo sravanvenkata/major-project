@@ -1,2 +1,2 @@
 <label>Doctor<select name=did {{ "required" if page=="doctor" }}><option value="" {{ "selected" if not v.did }}>Choose doctor</option>{% for d in docs if d.available or d.id==v.did %}<option value="{{d.id}}" {{'selected' if v.did==d.id}}>{{d.doctor}} · {{d.specialty}}</option>{% endfor %}</select></label>
-{% if v.past and show_reason is not sameas false %}{{input('reason','Override reason if changing recommendation','text','',false)}}{% endif %}
+{% if v.past %}{{input('reason','Override reason if changing recommendation','text','',false)}}{% endif %}

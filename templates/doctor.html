@@ -1,13 +1,13 @@
 {% include 'doctors.html' %}
-<p>Starting another consultation with the same doctor infers the previous exit. Record a known exit with the Complete consultation button.</p>
-{% for v in visits if v.taken %}<details data-record="{{v.id}}"><summary>#{{v.token}} · {{v.name}} · {{v.doctor or 'Unassigned'}} · {{v.state}} · Est. {{v.eta|stamp}}</summary>
+<p>Starting another consultation with the same doctor infers the previous exit. Record a known exit with Close now.</p>
+{% for v in visits if v.taken %}<details><summary>#{{v.token}} · {{v.name}} · {{v.doctor or 'Unassigned'}} · {{v.state}} · Est. {{v.eta|stamp}}</summary>
 {% include 'alert.html' %}
-<p>{% if v.measure.bp %}BP {{v.measure.bp}} · BMI {{v.measure.bmi}} · {{v.measure.temp}} °C · SpO₂ {{v.measure.oxygen}}%{% else %}Vitals marked complete · No measurements recorded{% endif %}</p>
+<p>BP {{v.measure.bp}} · BMI {{v.measure.bmi}} · {{v.measure.temp}} °C · SpO₂ {{v.measure.oxygen}}%</p>
 <form method=post>{{csrf()}}<input type=hidden name=id value="{{v.id}}">
 {% if v.state in states[2:5] %}{% include 'assign.html' %}<button name=start>Start consultation</button>
 {% elif v.start %}Check-in {{v.start|clock}} · Exit {{v.finish|clock}} {{v.source or 'Unknown'}}
-{% if not v.finish %}<button name=close data-confirm="Record the current time as the consultation exit?">Complete consultation</button>{% endif %}
-{% if g.user.role=='admin' %}<label>Correct exit · hospital time<input name=exit type=datetime-local step=1></label>{{input("reason","Correction reason","text","",false)}}<button name=correct>Correct exit</button>{% endif %}
+{% if not v.finish %}<button name=close>Close now</button>{% endif %}
+{% if g.user.role=='admin' %}<label>Correct exit · hospital time<input name=exit type=datetime-local step=1></label><button name=correct>Correct exit</button>{% endif %}
 </form><form method=post>{{csrf()}}<input type=hidden name=id value="{{v.id}}">
 {% for k,label in [('summary','Consultation summary'),('report','Report reference'),('assessment','Append required assessments'),('tests','Append investigations (comma separated)'),('due','Next follow-up')] %}
 {{input(k,label,'date' if k=='due' else 'text',v.notes[k] or '' if k in ['summary','report'] else '',false)}}{% endfor %}<button name=notes>Save instructions</button>

@@ -87,104 +87,34 @@ def board():
     return visits, docs
 
 
-def event(i, state, at=None):
+def event(i, state):
     sql("update queue set state=? where id=?", state, i)
-    sql(
-        "insert into events values(?,?,?,?)",
-        i,
-        now() if at is None else at,
-        state,
-        g.user["name"],
-    )
+    sql("insert into events values(?,?,?,?)", i, now(), state, g.user["name"])
     audit(state, i)
 
 
-def reason_required(f):
-    reason = f.get("reason", "").strip()
-    if not 0 < len(reason) <= 200:
-        raise WarningInput("Enter a correction reason of up to 200 characters.")
-    return reason
-
-
-def journey_action(v, f):
-    state = f.get("state", v["state"])
-    if "correct" in f:
-        if state != v["state"]:
-            raise WarningInput(
-                "Keep the current status when correcting an exit timestamp."
-            )
-        clinical("doctor", v, f)
-    elif state == states[7] and state != v["state"]:
-        if g.user["role"] not in ("admin", "doctor"):
-            raise WarningInput(
-                "Only a doctor or administrator can start a consultation."
-            )
-        clinical("doctor", v, {**f, "start": ""})
-        if "hall" in f:
-            sql("update queue set hall=? where id=?", int(f["hall"]), v["id"])
-    elif state == states[8] and v["state"] == states[7]:
-        if g.user["role"] not in ("admin", "doctor"):
-            raise WarningInput(
-                "Only a doctor or administrator can complete a consultation."
-            )
-        clinical("doctor", v, {"close": ""})
-    else:
-        queue_action(v, f)
-
-
 def queue_action(v, f):
-    previous = v["state"]
-    state = f.get("state", previous)
-    if v["start"] or previous in states[-2:] or state in states[-2:]:
-        raise WarningInput("Use consultation actions to update clinical records.")
-    if state == "Reinsert" and previous in states[5:7]:
-        state = states[3 if v["taken"] else 1]
-    if state not in states:
+    if v["state"] in states[-2:]:
         raise ValueError
-    if (state in states[3:5] and not v["taken"]) or (
-        state in states[:2] and v["taken"]
-    ):
-        raise WarningInput("The selected status conflicts with the recorded vitals.")
-    if state != previous and state not in states[5:7]:
-        forward = {
-            states[0]: states[1:3],
-            states[1]: states[2:3],
-            states[2]: states[3:5],
-            states[3]: states[4:5],
-            states[5]: [states[3 if v["taken"] else 1]],
-            states[6]: [states[3 if v["taken"] else 1]],
-        }
-        if state not in forward.get(previous, []):
-            if g.user["role"] != "admin":
-                raise WarningInput(
-                    "This transition requires an administrator and a reason."
-                )
-            reason = reason_required(f)
-            audit("Correct status", f"{v['id']}: {previous} → {state}: {reason}")
-    did = int(f["did"]) if f.get("did") else None
-    if "did" not in f:
-        did = v["did"]
-    if did and did != v["did"] and not doctors.getDoctorAvailability(did):
-        raise WarningInput("Choose an available doctor.")
-    allocation(v, did, f)
-    sql(
-        "update queue set hall=?,did=? where id=?",
-        int(f.get("hall", v["hall"])),
-        did,
-        v["id"],
-    )
-    if state == previous:
-        return
-    at = now()
-    if state == states[2] and not v["taken"]:
-        if g.user["role"] not in ("admin", "nurse"):
-            raise WarningInput(
-                "Only a nurse or administrator can mark vitals completed."
-            )
-        sql("insert into vitals(id,taken) values(?,?)", v["id"], at)
-    if state == states[6]:
+    state = f.get("state", v["state"])
+    if state == "Reinsert":
+        state = states[3 if v["taken"] else 1]
+    if v["state"] in states[5:7] and f.get("state") not in [v["state"], "Reinsert"]:
+        raise ValueError
+    if state not in [
+        v["state"],
+        *states[5:7],
+        *([states[3], states[4]] if v["taken"] else [states[1]]),
+    ]:
+        raise ValueError
+    if state == "Missed" and v["state"] != state:
         sql("update queue set misses=misses+1 where id=?", v["id"])
-    event(v["id"], state, at)
+    did = int(f["did"]) if f.get("did") else None
+    if did and did != v["did"] and not doctors.getDoctorAvailability(did):
+        raise ValueError
+    allocation(v, did, f)
+    sql("update queue set hall=?,did=? where id=?", int(f["hall"]), did, v["id"])
+    event(v["id"], state)
 
 
 def recommend(h, docs):
@@ -206,9 +136,7 @@ def clinical(page, v, f):
     i = v["id"]
     t = now()
     if page == "nurse":
-        if v["state"] not in states[:5] or one(
-            "select bp from vitals where id=?", i
-        ).get("bp"):
+        if v["taken"] or v["state"] not in states[:2]:
             raise ValueError
         h, w, temp, o = [float(f[k]) for k in ("height", "weight", "temp", "oxygen")]
         if not (
@@ -220,9 +148,7 @@ def clinical(page, v, f):
         ):
             raise WarningInput("Check measurements and BP format (120/80).")
         sql(
-            """insert into vitals values(?,?,?,?,?,?,?,?)
-            on conflict(id) do update set bp=excluded.bp,height=excluded.height,
-            weight=excluded.weight,temp=excluded.temp,oxygen=excluded.oxygen,bmi=excluded.bmi""",
+            "insert into vitals values(?,?,?,?,?,?,?,?)",
             i,
             t,
             f["bp"],
@@ -232,23 +158,12 @@ def clinical(page, v, f):
             o,
             round(w / (h / 100) ** 2, 1),
         )
-        if not v["taken"]:
-            event(i, states[2], t)
-        else:
-            sql(
-                "insert into events values(?,?,?,?)",
-                i,
-                t,
-                "Vitals measurements saved",
-                g.user["name"],
-            )
+        event(i, states[2])
         return
     if "start" in f:
-        if v["state"] not in states[2:5] or not v["taken"] or v["start"]:
+        if v["state"] not in states[2:5]:
             raise ValueError
-        did = int(f.get("did") or v["did"] or 0)
-        if not did:
-            raise WarningInput("Assign a doctor before starting the consultation.")
+        did = int(f["did"])
         if not doctors.getDoctorAvailability(did):
             raise ValueError
         allocation(v, did, f)
@@ -259,10 +174,10 @@ def clinical(page, v, f):
                 t,
                 current["id"],
             )
-            event(current["id"], states[8], t)
+            event(current["id"], "Completed")
         sql("update queue set did=? where id=?", did, i)
         sql("insert into consult(id,did,start) values(?,?,?)", i, did, t)
-        event(i, states[7], t)
+        event(i, "In Consultation")
     elif "notes" in f:
         if not v["start"]:
             raise ValueError
@@ -299,9 +214,8 @@ def clinical(page, v, f):
                 t,
             ):
                 raise ValueError
-            reason = reason_required(f)
-            audit("Correct exit", f"{i}: {v['finish']} → {t}: {reason}")
+            audit("Correct exit", f"{i}: {v['finish']} → {t}")
         elif v["finish"] or "close" not in f:
             raise ValueError
         sql("update consult set finish=?,source='Recorded' where id=?", t, i)
-        event(i, states[8], t)
+        event(i, "Completed")
