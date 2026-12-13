@@ -1,4 +1,36 @@
 <h2>Vitals to enter</h2>
-{% for v in visits if not v.measure.bp and v.state not in states[-2:] %}<details data-record="{{v.id}}" data-revision="{{v.revision}}"><summary>#{{v.token}} &nbsp; {{v.name}} · {{v.age}} / {{v.sex}} · {{v.kind}} · Hall {{v.hall}} &nbsp; <span class="badge s{{states.index(v.state)}}">{{v.state}}</span></summary>
-{% include 'alert.html' %}
-{% if v.state in states[:5] %}<form method=post class=row>{{csrf()}}{{input('bp','BP · mmHg (120/80)')}}{{input('height','Height · cm','number')}}{{input('weight','Weight · kg','number')}}{{input('temp','Temperature · °C','number')}}{{input('oxygen','SpO₂ · %','number')}}<output>BMI —</output><button name=id value="{{v.id}}">Save vitals</button></form>{% else %}Reinsert in Patient Journey first.{% endif %}</details>{% else %}<section>No outstanding assessments.</section>{% endfor %}
+{% for v in visits if not v.measured and v.state not in states[-2:] %}
+<details data-record="{{v.id}}" data-revision="{{v.revision}}">
+  <summary>#{{v.token}} · {{v.name}} · {{v.age}} / {{v.sex}} · {{v.kind}} · Hall {{v.hall}}
+    <span class="badge s{{states.index(v.state)}}">{{v.state}}</span>
+    {% if v.taken %}Assessed {{v.taken|clock}}{% endif %}
+  </summary>
+  {% include 'alert.html' %}
+  {% if v.needs_repair %}
+    <p>Ask an administrator to verify the assessment in Patient Journey.</p>
+  {% else %}
+    <form method="post" class="row">
+      {{csrf()}}
+      <input type="hidden" name="id" value="{{v.id}}">
+      {% if v.state in states[5:7] %}
+      <label class="row"><input type="checkbox" name="returned" value="yes" required>
+        Patient has returned. Reinsert at original token and save vitals.
+      </label>
+      {% endif %}
+      {{input('bp','BP · mmHg (120/80)')}}
+      {{input('height','Height · cm','number')}}
+      {{input('weight','Weight · kg','number')}}
+      {{input('temp','Temperature · °C','number')}}
+      {{input('oxygen','SpO₂ · %','number')}}
+      <output>BMI —</output>
+      <button>Save vitals</button>
+    </form>
+  {% endif %}
+</details>
+{% else %}<section>No outstanding assessments.</section>{% endfor %}
+<section>
+  <h2>Recorded assessments</h2>
+  {% for v in visits if v.measured %}
+  <p>#{{v.token}} · {{v.name}} · {{v.state}} · {{v.taken|clock if v.taken else 'Time missing — review required'}}</p>
+  {% else %}No measurements recorded yet.{% endfor %}
+</section>

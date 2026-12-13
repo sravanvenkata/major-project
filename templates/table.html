@@ -5,4 +5,27 @@
 <td><span class="badge s{{states.index(v.state)}}">{{v.state}}</span>{% if v.misses %}<br>Missed × {{v.misses}}{% endif %}
 {% include 'actions.html' %}</td>
 <td>Hall {{v.hall}}</td><td>{{v.doctor or 'Unassigned'}}<br>{{'Position '+v.position|string if v.position}}</td>
-<td>{{v.eta|stamp}}{% if v.eta %}<br>{{v.wait}} min{% if not v.did %}<br>Est. {{v.forecast}}{% endif %}{% endif %}</td><td>{{v.registered|clock}}</td><td>{{v.taken|clock if v.taken else 'Pending'}}</td><td>{{v.called|clock}}</td><td>{{v.start|clock}}</td><td>{{v.finish|clock}}<br>{{v.source or ''}}</td></tr>{% endfor %}</tbody></table></div><p id=empty {{'hidden' if visits}}>No matching patients</p>
+<td>{{v.eta|stamp}}{% if v.eta %}<br>{{v.wait}} min{% if not v.did %}<br>Est. {{v.forecast}}{% endif %}{% endif %}</td><td>{{v.registered|clock}}</td><td class="vitals-time">
+{% if v.taken %}{{v.taken|clock}}{% elif v.needs_repair %}Time missing{% else %}Pending{% endif %}
+{% if v.needs_repair %}
+<br><span class="badge s6">Review required</span>
+{% if g.user.role == 'admin' %}
+<button class="secondary" data-dialog="repair-{{v.id}}">Verify vitals</button>
+<dialog id="repair-{{v.id}}">
+<h2>Verify assessment · {{v.name}}</h2>
+<form method="post">
+  {{csrf()}}<input type="hidden" name="id" value="{{v.id}}">
+  {% if v.taken or v.event_time %}
+    <p>Restore using the recorded time {{(v.taken or v.event_time)|clock}}.</p>
+  {% else %}
+    <label>Verified completion time · {{configRow.zone}}
+    <input type="datetime-local" step="1" name="verified_time" required></label>
+  {% endif %}
+  {{input('reason','Source and reason for correction')}}
+  <button name="repair_vitals">Confirm correction</button>
+  <button type="button" class="secondary" data-dismiss>Cancel</button>
+</form>
+</dialog>
+{% endif %}
+{% endif %}
+</td><td>{{v.called|clock}}</td><td>{{v.start|clock}}</td><td>{{v.finish|clock}}<br>{{v.source or ''}}</td></tr>{% endfor %}</tbody></table></div><p id=empty {{'hidden' if visits}}>No matching patients</p>

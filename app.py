@@ -111,6 +111,7 @@ def view(page):
     if page not in nav:
         abort(403)
     data = {}
+    message = "Saved successfully"
     try:
         if post and page in ["home", "follow", "analytics"]:
             abort(405)
@@ -154,14 +155,30 @@ def view(page):
                 r["id"]: r
                 for r in rows(
                     """select e.id, max(e.rowid) revision,
-                   max(case when e.action=? then e.at end) called
+                   max(case when e.action=? then e.at end) called,
+                       case when count(case when e.action=? then 1 end)=1
+                       then min(case when e.action=? then e.at end) end event_time
                    from events e join visits v using(id) where v.day=? group by e.id""",
                     states[4],
+                    states[2],
+                    states[2],
                     today(),
                 )
             }
             for v in visits:
-                v.update(activity.get(v["id"], {"revision": 0, "called": None}))
+                v.update(
+                    activity.get(
+                        v["id"], {"revision": 0, "called": None, "event_time": None}
+                    )
+                )
+                v["needs_repair"] = (
+                    v["taken"] is None
+                    and (
+                        v["measured"]
+                        or v["event_time"]
+                        or v["state"] in states[2:5] + states[7:]
+                    )
+                ) or (v["taken"] is not None and v["state"] in states[:2])
         for v in visits:
             past = next(
                 (h for h in patients.getPatientHistory(v["pid"]) if h["id"] != v["id"]),
@@ -187,7 +204,9 @@ def view(page):
                     "The record changed. Refresh and review it before saving."
                 )
             if page != "journey":
-                clinical(page, v, f)
+                saved = clinical(page, v, f)
+                if page == "nurse":
+                    message = f"Saved successfully · #{v['token']} · Vitals completed at {clock(saved)}"
             elif "category" in f:
                 minutes = float(f["minutes"]) if f.get("minutes") else None
                 if field("category") not in categories or (
@@ -220,8 +239,8 @@ def view(page):
             audit(page, str(int(f["id"])) if "id" in f else "")
             g.db.commit()
             if asynchronous:
-                return {"message": "Saved successfully"}
-            flash("Saved successfully")
+                return {"message": message}
+            flash(message)
             return redirect("/" + page)
     except (
         ValueError,

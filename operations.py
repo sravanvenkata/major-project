@@ -96,7 +96,9 @@ def reason_required(f):
 
 def journey_action(v, f):
     state = f.get("state", v["state"])
-    if "correct" in f:
+    if "repair_vitals" in f:
+        repair_vitals(v, f)
+    elif "correct" in f:
         if state != v["state"]:
             raise WarningInput(
                 "Keep the current status when correcting an exit timestamp."
@@ -198,7 +200,16 @@ def queue_action(v, f):
             raise WarningInput(
                 "Only a nurse or administrator can mark vitals completed."
             )
-        sql("insert into vitals(id,taken) values(?,?)", v["id"], at)
+        if v["needs_repair"]:
+            raise WarningInput(
+                "Existing measurements require a verified completion time."
+            )
+        sql(
+            """insert into vitals(id,taken) values(?,?)
+               on conflict(id) do update set taken=excluded.taken where taken is null""",
+            v["id"],
+            at,
+        )
     if state == states[6]:
         sql("update queue set misses=misses+1 where id=?", v["id"])
     event(v["id"], state, at)
@@ -219,47 +230,110 @@ def allocation(v, did, f):
         audit("Allocation override", f"{v['id']} → {did}: {reason}")
 
 
+def repair_vitals(v, f):
+    """Only reconcile an existing assessment, never replace recorded measurements."""
+    if g.user["role"] != "admin" or not v["needs_repair"]:
+        raise WarningInput("Only administrators can reconcile flagged assessments.")
+    reason = reason_required(f)
+    at = v["taken"] or v["event_time"]
+    if not at:
+        try:
+            local_time = datetime.fromisoformat(f.get("verified_time", ""))
+            at = int(local_time.replace(tzinfo=ZoneInfo(cfg()["zone"])).timestamp())
+        except ValueError:
+            raise WarningInput(
+                "Enter a verified hospital time for the assessment."
+            ) from None
+    if not v["registered"] <= at <= min(now(), v["start"] or now()):
+        raise WarningInput("Check the time against registration and consultation.")
+    i = v["id"]
+    if not v["taken"]:
+        sql(
+            """insert into vitals(id,taken) values(?,?)
+               on conflict(id) do update set taken=excluded.taken where taken is null""",
+            i,
+            at,
+        )
+    if v["state"] in states[:2]:
+        sql("update queue set state=? where id=?", states[2], i)
+    sql(
+        "insert into events values(?,?,?,?)",
+        i,
+        now(),
+        "Vitals reconciled",
+        g.user["name"],
+    )
+    audit("Reconcile vitals", f"{i}: {v['state']}, {v['taken']} → {at}: {reason}")
+
+
+def save_vitals(v, f):
+    i = v["id"]
+    if v["measured"]:
+        raise WarningInput(
+            "Measurements already saved for this visit. Review Patient Journey."
+        )
+    if v["needs_repair"]:
+        raise WarningInput(
+            "Ask an administrator to verify the missing assessment time first."
+        )
+    if v["state"] in states[5:7]:
+        if f.get("returned") != "yes":
+            raise WarningInput("Confirm the patient has returned before saving vitals.")
+        queue_action(v, {"state": "Reinsert"})
+    elif v["state"] not in states[:5]:
+        raise WarningInput("This visit is already in consultation or completed.")
+    try:
+        h, w, temp, o = [float(f[k]) for k in ("height", "weight", "temp", "oxygen")]
+    except (ValueError, KeyError):
+        raise WarningInput(
+            "Enter height, weight, temperature in °C and SpO₂ as numbers."
+        ) from None
+    if not (
+        20 <= h <= 260
+        and 0 < w <= 500
+        and 25 <= temp <= 50
+        and 0 <= o <= 100
+        and re.fullmatch(r"[1-9]\d{1,2}/[1-9]\d{1,2}", f.get("bp", "").strip())
+    ):
+        raise WarningInput(
+            "Check measurements, temperature in °C and BP format (120/80)."
+        )
+    at = now()
+    saved = sql(
+        """insert into vitals(id,taken,bp,height,weight,temp,oxygen,bmi)
+           values(?,?,?,?,?,?,?,?)
+           on conflict(id) do update set
+             taken=coalesce(vitals.taken,excluded.taken),
+             bp=excluded.bp,height=excluded.height,weight=excluded.weight,
+             temp=excluded.temp,oxygen=excluded.oxygen,bmi=excluded.bmi
+           returning taken""",
+        i,
+        at,
+        f["bp"].strip(),
+        h,
+        w,
+        temp,
+        o,
+        round(w / (h / 100) ** 2, 1),
+    ).fetchone()["taken"]
+    if v["taken"] is None:
+        event(i, states[2], saved)
+    else:
+        sql(
+            "insert into events values(?,?,?,?)",
+            i,
+            at,
+            "Vitals measurements saved",
+            g.user["name"],
+        )
+    return saved
+
+
 def clinical(page, v, f):
     i = v["id"]
     t = now()
     if page == "nurse":
-        if v["state"] not in states[:5] or one(
-            "select bp from vitals where id=?", i
-        ).get("bp"):
-            raise ValueError
-        h, w, temp, o = [float(f[k]) for k in ("height", "weight", "temp", "oxygen")]
-        if not (
-            20 <= h <= 260
-            and 0 < w <= 500
-            and 25 <= temp <= 50
-            and 0 <= o <= 100
-            and re.fullmatch(r"[1-9]\d{1,2}/[1-9]\d{1,2}", f["bp"])
-        ):
-            raise WarningInput("Check measurements and BP format (120/80).")
-        sql(
-            """insert into vitals values(?,?,?,?,?,?,?,?)
-            on conflict(id) do update set bp=excluded.bp,height=excluded.height,
-            weight=excluded.weight,temp=excluded.temp,oxygen=excluded.oxygen,bmi=excluded.bmi""",
-            i,
-            t,
-            f["bp"],
-            h,
-            w,
-            temp,
-            o,
-            round(w / (h / 100) ** 2, 1),
-        )
-        if not v["taken"]:
-            event(i, states[2], t)
-        else:
-            sql(
-                "insert into events values(?,?,?,?)",
-                i,
-                t,
-                "Vitals measurements saved",
-                g.user["name"],
-            )
-        return
+        return save_vitals(v, f)
     if "start" in f:
         if v["state"] not in states[2:5] or not v["taken"] or v["start"]:
             raise WarningInput(
