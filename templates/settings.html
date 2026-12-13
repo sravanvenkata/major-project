@@ -1,0 +1,1 @@
+<section><h2>Doctor availability</h2>{% for d in docs %}<form class=row method=post>{{csrf()}}{{d.doctor}} · {{d.specialty}}<button name=toggle value="{{d.id}}">{{'Available · Pause' if d.available else 'Paused · Enable'}}</button></form>{% endfor %}</section>

@@ -1,3 +1,4 @@
+from operations import *
 from hrms import *
 import secrets
 from flask import Flask,request,session,redirect,render_template,abort,flash
@@ -20,8 +21,6 @@ def field(k):
  v=request.form.get(k,'').strip()
  if not v or len(v)>300:raise ValueError
  return v
-def audit(action,detail=''):
- sql('insert into audit values(?,?,?,?)',now(),g.user['name'],action,detail)
 @app.route('/',defaults={'page':'home'},methods=['GET','POST'])
 @app.route('/<page>',methods=['GET','POST'])
 def view(page):
@@ -67,7 +66,13 @@ def view(page):
     session.pop('mobile',None)
     return redirect('/journey')
    data.update(matches=patients.searchByMobile(session.get('mobile')),history=patients.getPatientHistory)
-  data['visits']=appointments.getAppointments(today())
+  visits,docs=board()
+  data.update(visits=visits,docs=docs,states=states)
+  if post and page=="journey":
+   v=next((v for v in visits if str(v["id"])==field("id")),{})
+   queue_action(v,f)
+  if page=="settings" and post:
+   sql("update doctors set available=1-available where id=?",int(field("toggle")))
   if post:
    audit(page,f.get('id','')[:10])
    g.db.commit()

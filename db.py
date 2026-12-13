@@ -25,3 +25,5 @@ def migrate():
     c.execute('insert into users values(?,?,?,1)',(role,generate_password_hash(os.getenv('DEMO_PASSWORD','KhimsDemo!42')),role))
    c.executemany("insert into doctors(doctor,specialty) values(?,'General medicine')",[(f'Dr. {n}',) for n in ['Srinivas','Meera Rao','Arjun Reddy','Kavya Nair']])
 if __name__=='__main__':migrate()
+def audit(action,detail=''):
+ sql('insert into audit values(?,?,?,?)',now(),g.user['name'],action,detail)

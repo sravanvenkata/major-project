@@ -1,1 +1,3 @@
-{% for v in visits %}<section>#{{v.token}} {{v.name}} · {{v.kind}} · {{v.registered|clock}}</section>{% endfor %}
+<section><div class=row><input id=find placeholder="Search name or token" aria-label=Search><select id=status aria-label=Status><option value="">All statuses</option>{% for s in states %}<option>{{s}}</option>{% endfor %}</select><select id=hall aria-label=Hall><option value="">Both halls</option><option>Hall 1</option><option>Hall 2</option></select><select id=sort aria-label=Sort><option>Token</option><option>Name</option><option>ETA</option></select></div>
+<p>Estimated times include lunch and overnight breaks. Reinsert restores token order.</p>
+{% include 'table.html' %}</section>

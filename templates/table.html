@@ -1,0 +1,11 @@
+<div class=scroll><table><thead><tr><th>Token</th><th>Patient</th><th>Status</th><th>Location</th><th>Doctor / position</th><th>Est. call</th><th>Registered</th><th>Vitals</th><th>Check-in</th><th>Exit</th></tr></thead>
+<tbody>{% for v in visits %}<tr data-status="{{v.state}}" data-hall="Hall {{v.hall}}" data-name="{{v.name}}" data-token="{{v.token}}" data-eta="{{v.eta or 9999999999}}">
+<td><b>#{{'%03d'|format(v.token)}}</b></td><td><b>{{v.name}}</b><br>{{v.age}} · {{v.sex}} · {{v.kind}}
+{% include 'alert.html' ignore missing %}</td>
+<td><span class="badge s{{states.index(v.state)}}">{{v.state}}</span>{% if v.misses %}<br>Missed × {{v.misses}}{% endif %}
+{% if page=='journey' and v.state not in states[-2:] %}<details><summary>Update</summary><form method=post>{{csrf()}}<select name=hall aria-label=Hall>{% for n in [1,2] %}<option value="{{n}}" {{'selected' if n==v.hall}}>Hall {{n}}</option>{% endfor %}</select>
+{% include 'assign.html' %}
+<select name=state aria-label=Status>{% for s in ([v.state,'Reinsert'] if v.state in states[5:7] else [v.state]+(states[3:5] if v.taken else [states[1]])+states[5:7])|unique %}<option>{{s}}</option>{% endfor %}</select>
+<button name=id value="{{v.id}}">Save</button></form></details>{% endif %}</td>
+<td>Hall {{v.hall}}</td><td>{{v.doctor or 'Unassigned'}}<br>{{'Position '+v.position|string if v.position}}</td>
+<td>{{v.eta|clock}}{% if v.eta %}<br>{{v.wait}} min{% if not v.did %}<br>Est. {{v.forecast}}{% endif %}{% endif %}</td><td>{{v.registered|clock}}</td><td>{{v.taken|clock if v.taken else 'Pending'}}</td><td>{{v.start|clock}}</td><td>{{v.finish|clock}}<br>{{v.source or ''}}</td></tr>{% endfor %}</tbody></table></div><p id=empty {{'hidden' if visits}}>No matching patients</p>
