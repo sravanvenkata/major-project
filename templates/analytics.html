@@ -1,0 +1,11 @@
+<form class=row>{{input('date','Reporting date','date',selected)}}<button>Apply date</button></form>
+{% macro graph(label,value,maxval,n=none) %}<div class=bar><div>{{label}} <b>{{value}} {% if n!=none %}· n={{n}}{% endif %}</b></div><progress value="{{value if value is number else 0}}" max="{{maxval or 1}}"></progress></div>{% endmacro %}
+<div class=cards>{% for k,n in counts.items() %}<section>{{k}}<h1>{{n}}</h1></section>{% endfor %}</div>
+<div class=split><section><h2>Average time · minutes</h2>
+{% for label,(val,n) in stages.items() %}{{graph(label,val,stages.values()|map(attribute=0)|select('number')|max,n)}}{% endfor %}
+<p>Wait runs from registration to check-in. Each mean uses only complete timestamp pairs. — means no samples. Estimates excluded.</p></section>
+<section><h2>Reported incidents · {{issues|length}}</h2>
+{% for label,n in distribution.items() %}{{graph(label,n,issues|length)}}{% endfor %}
+{{affected}} patients affected · {{totalMinutes}} min measured handling · {{avg}} min mean (n={{samples}}). Separate from patient wait.</section></div>
+<div class=split>{% for name,values in [('Daily incidents',daily),('7-day incidents',weekly)] %}<section><h2>{{name}}</h2>{% for k,v in values.items() %}{{graph(k,v,values.values()|max)}}{% endfor %}</section>{% endfor %}</div>
+<section><h2>Incident log</h2>{% for x in issues %}<p>{{x.at|clock}} · {{x.ref}} · {{x.category}} · {{x.staff}} · {{x.minutes if x.minutes!=none else '—'}} min · {{x.notes}}</p>{% else %}No incidents reported.{% endfor %}</section>

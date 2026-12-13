@@ -77,3 +77,13 @@ class Test(unittest.TestCase):
   assert b'CBC' in client('nurse').get('/nurse').data
   assert b'private' not in c.get('/follow').data
   assert b'private' in client('doctor').get('/follow').data
+ def test_metrics(self):
+  v=dict(registered=60,taken=180,start=480,finish=780,source='Recorded',kind='New')
+  counts,stages=stats([v,dict(v,taken=None,finish=None,start=None),dict(v,source='Inferred')])
+  assert counts['Avg wait · min']==7 and list(stages.values())==[(2,2),(5,2),(5,1),(5,1)]
+  c=client('admin')
+  assert c.get('/analytics').status_code==200
+  send(c,'add',name='Incident',age=24,sex='Other',mobile='9888888888',address='Demo')
+  for m in ['3','']:
+   assert b'Saved successfully' in send(c,'journey',id=1,category=categories[0],minutes=m).data
+  assert b'3.0 min mean (n=1)' in c.get('/analytics').data

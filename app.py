@@ -1,3 +1,4 @@
+from metrics import *
 from operations import *
 from hrms import *
 import secrets
@@ -77,8 +78,14 @@ def view(page):
   if post and page in ["doctor","nurse"]:
    clinical(page,next((v for v in visits if str(v["id"])==field("id")),{}),f,docs)
   if post and page=="journey":
+   if "category" in f:
+    minutes=float(f["minutes"]) if f.get("minutes") else None
+    if field("category") not in categories or (minutes!=None and not 0<=minutes<=1440):raise ValueError
+    sql("insert into issues values(?,?,?,?,?,?)",v["id"],now(),g.user["name"],f["category"],minutes,f.get("notes","")[:300])
+   else:queue_action(v,f)
    v=next((v for v in visits if str(v["id"])==field("id")),{})
-   queue_action(v,f)
+  data.update(categories=categories,counts=stats(visits)[0])
+  if page=="analytics":data.update(report(request.args.get("date") or today()))
   if page=="settings" and post:
    sql("update doctors set available=1-available where id=?",int(field("toggle")))
   if post:
