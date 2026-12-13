@@ -1,0 +1,1 @@
+{% if v.past %}<div class=alert>↻ {{v.past.doctor}} · {{v.past.day}}<br>Assess · {{v.past.assessment or 'Routine'}}<br>Pending · {{v.past.tests or 'None'}}<br>Due · {{v.past.due or '—'}}<br>Suggest · {{v.rec.doctor or 'Clinical review'}} {% if v.rec %}({{v.rec.load}} waiting){% endif %}</div>{% endif %}
