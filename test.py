@@ -553,3 +553,175 @@ class Test(unittest.TestCase):
             self.assertEqual(audit["staff"], "admin")
             self.assertIn(str(original["finish"]), audit["detail"])
             self.assertIn("Premature closure", audit["detail"])
+
+    def test_nurse_persistence_and_retry(self):
+        admin = client("admin")
+        nurse = client("nurse")
+        send(
+            admin,
+            "add",
+            name="Assessment",
+            mobile="9000000001",
+            age=24,
+            sex="Other",
+            address="Demo",
+        )
+        send(admin, "journey", id=1, state="Waiting for Vitals")
+        self.assertIn(b"Assessment", nurse.get("/nurse").data)
+        with connect() as db:
+            db.execute("insert into vitals(id) values(1)")
+        fields = {"id": 1, "bp": "120/80", "height": 170, "weight": 65, "temp": 37, "oxygen": 98}
+        before = now()
+        response = send(nurse, "nurse", **fields)
+        after = now()
+        with connect() as db:
+            row = db.execute(
+                "select v.pid,v.id,b.*,q.state from visits v join queue q using(id) join vitals b using(id) join patients using(pid) where name='Assessment'"
+            ).fetchone()
+            self.assertEqual(row["state"], "Vitals Completed")
+            self.assertTrue(before <= row["taken"] <= after)
+            self.assertEqual(
+                tuple(
+                    row[k] for k in ("bp", "height", "weight", "temp", "oxygen", "bmi")
+                ),
+                ("120/80", 170, 65, 37, 98, 22.5),
+            )
+            self.assertEqual(
+                db.execute(
+                    "select at from events where id=1 and action='Vitals Completed'"
+                ).fetchone()[0],
+                row["taken"],
+            )
+        with app.test_request_context():
+            g.db = connect()
+            stamp = local(row["taken"]).strftime("%H:%M:%S").encode()
+        self.assertIn(stamp, response.data)
+        self.assertIn(b'class="vitals-time">\n' + stamp, admin.get("/journey").data)
+        self.assertIn(b"Vitals Completed", admin.get("/").data)
+        self.assertIn(b"120/80", admin.get("/doctor").data)
+        self.assertIn(b"already saved", send(nurse, "nurse", **fields).data)
+        with connect() as db:
+            self.assertEqual(
+                [r[0] for r in db.execute("select taken from vitals")], [row["taken"]]
+            )
+            self.assertEqual(
+                db.execute(
+                    "select count(*) from events where action='Vitals Completed'"
+                ).fetchone()[0],
+                1,
+            )
+
+    def test_follow_up_assessment_isolation(self):
+        seed()
+        admin = client("admin")
+        with connect() as db:
+            previous = db.execute(
+                "select v.id,v.pid,b.taken,c.finish from visits v join patients using(pid) join consult c using(id) join vitals b using(id) where name='Ramesh Kumar'"
+            ).fetchone()
+        send(admin, "add", pid=previous["pid"])
+        with connect() as db:
+            current = db.execute(
+                "select id,kind from visits where pid=? order by id desc",
+                (previous["pid"],),
+            ).fetchone()
+        self.assertEqual(current["kind"], "Follow-up")
+        send(
+            admin,
+            "nurse",
+            id=current["id"],
+            bp="118/80",
+            height=172,
+            weight=71,
+            temp=37,
+            oxygen=97,
+        )
+        with connect() as db:
+            self.assertEqual(
+                tuple(
+                    db.execute(
+                        "select taken,finish from vitals join consult using(id) where id=?",
+                        (previous["id"],),
+                    ).fetchone()
+                ),
+                (previous["taken"], previous["finish"]),
+            )
+            self.assertEqual(
+                db.execute(
+                    "select bp from vitals where id=? and taken is not null",
+                    (current["id"],),
+                ).fetchone()[0],
+                "118/80",
+            )
+
+    def test_return_and_failed_assessment(self):
+        seed()
+        nurse = client("nurse")
+        for name, state in [
+            ("Pooja Sharma", "Temporarily Away"),
+            ("Suresh Jain", "Missed"),
+        ]:
+            with connect() as db:
+                i = db.execute(
+                    "select id from visits join patients using(pid) where name=?",
+                    (name,),
+                ).fetchone()[0]
+            fields = {"id": i, "bp": "120/80", "height": 170, "weight": 65, "temp": 37, "oxygen": 98}
+            self.assertIn(b"Confirm the patient", send(nurse, "nurse", **fields).data)
+            self.assertIn(
+                b"Check measurements",
+                send(nurse, "nurse", **{**fields, "temp": 99, "returned": "yes"}).data,
+            )
+            with connect() as db:
+                self.assertEqual(
+                    db.execute("select state from queue where id=?", (i,)).fetchone()[
+                        0
+                    ],
+                    state,
+                )
+                self.assertIsNone(
+                    db.execute("select * from vitals where id=?", (i,)).fetchone()
+                )
+            send(nurse, "nurse", returned="yes", **fields)
+            with connect() as db:
+                self.assertEqual(
+                    db.execute(
+                        "select state from queue join vitals using(id) where id=? and taken is not null",
+                        (i,),
+                    ).fetchone()[0],
+                    "Vitals Completed",
+                )
+
+    def test_verified_recovery(self):
+        admin = client("admin")
+        send(
+            admin,
+            "add",
+            name="Review",
+            mobile="9000000001",
+            age=24,
+            sex="Other",
+            address="Demo",
+        )
+        with connect() as db:
+            db.execute("insert into vitals(id,bp) values(1,'120/80')")
+        self.assertIn(b"Time missing", admin.get("/journey").data)
+        fields = {"id": 1, "repair_vitals": "", "reason": "Verified nurse log"}
+        self.assertIn(b"verified hospital time", send(admin, "journey", **fields).data)
+        at = now()
+        with connect() as db:
+            db.execute(
+                "insert into events values(1,?,'Vitals Completed','nurse')", (at,)
+            )
+        self.assertIn(
+            b"Only administrators", send(client("nurse"), "journey", **fields).data
+        )
+        send(admin, "journey", **fields)
+        with connect() as db:
+            self.assertEqual(
+                tuple(
+                    db.execute(
+                        "select taken,bp,state from vitals join queue using(id)"
+                    ).fetchone()
+                ),
+                (at, "120/80", "Vitals Completed"),
+            )

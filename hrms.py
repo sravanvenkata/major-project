@@ -97,7 +97,10 @@ class AppointmentService:
 
     def getAppointments(self, day):
         return rows(
-            """select v.*,name,age,sex,ref,hall,state,q.did,misses,doctor,taken,start,finish,source from visits v join patients using(pid) join queue q using(id) left join doctors d on d.id=q.did left join vitals b on b.id=v.id left join consult c on c.id=v.id where day=? order by token""",
+            """select v.*,name,age,sex,ref,hall,state,q.did,misses,doctor,taken,start,finish,source,
+                (b.bp is not null or b.height is not null or b.weight is not null
+                 or b.temp is not null or b.oxygen is not null or b.bmi is not null) as measured
+                from visits v join patients using(pid) join queue q using(id) left join doctors d on d.id=q.did left join vitals b on b.id=v.id left join consult c on c.id=v.id where day=? order by token""",
             day,
         )
 

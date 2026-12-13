@@ -8,7 +8,7 @@
 {% if v.state == states[7] and clinicalAccess %}
 {{action(states[8], 'Complete consultation', 'Record the current time as the consultation exit?')}}
 {% elif v.state in states[:5] %}
-{% if v.state in states[:2] and g.user.role in ['admin','nurse'] %}
+{% if v.state in states[:2] and not v.needs_repair and g.user.role in ['admin','nurse'] %}
 {{action(states[2], 'Mark vitals completed', 'Confirm vitals have already been assessed?')}}
 {% endif %}
 {% if v.state in states[2:4] %}{{action(states[4], 'Mark called')}}{% endif %}
