@@ -63,7 +63,7 @@ def seed():
                     state,
                     j % 2 + 1,
                     did if j < 14 else None,
-                    int(state == "Missed"),
+                    int(state == states[6]),
                     i,
                 )
                 if state in states[2:5] + states[7:]:
@@ -79,7 +79,7 @@ def seed():
                         23.5,
                     )
                 if state in states[7:]:
-                    finish = reg + (16 + j % 5) * unit if state == "Completed" else None
+                    finish = reg + (16 + j % 5) * unit if state == states[8] else None
                     sql(
                         "insert into consult values(?,?,?,?,?,?,?)",
                         i,
@@ -106,28 +106,28 @@ def seed():
                 return i
 
             if j in [0, 1, 4, 8, 11, 14] and not patients.previous(p["pid"]):
-                visit(midnight - 7 * 86400 + 36000, "Completed", 60)
+                visit(midnight - 7 * 86400 + 36000, states[8], 60)
             if j < 3:
                 continue
             state = (
-                ["Completed"] * 5
-                + ["In Consultation"] * 4
+                [states[8]] * 5
+                + [states[7]] * 4
                 + [
-                    "Called",
-                    "Waiting for Doctor",
-                    "Vitals Completed",
-                    "Missed",
-                    "Temporarily Away",
-                    "Waiting for Vitals",
-                    "Registered",
-                    "Registered",
-                    "Registered",
+                    states[4],
+                    states[3],
+                    states[2],
+                    states[6],
+                    states[5],
+                    states[1],
+                    states[0],
+                    states[0],
+                    states[0],
                 ]
             )[j - 3]
-            if state == "In Consultation" and one(
+            if state == states[7] and one(
                 "select id from consult where did=? and finish is null", did
             ):
-                state = "Waiting for Doctor"
+                state = states[3]
             i = visit(t - (60 - j) * interval, state, interval)
             if j in [4, 5, 11, 15, 16]:
                 sql(

@@ -6,3 +6,58 @@
 @media(min-width:1150px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1149px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){aside{position:static;display:flex;align-items:center;gap:6px;white-space:nowrap;width:100%;padding:10px}aside strong,aside form{margin:0}aside small{display:none}main{margin:0;padding:14px}header{align-items:start;flex-direction:column}header br{display:none}header small{display:block}section,details{padding:14px}.row{gap:6px}.cards{gap:8px}.cards section{padding:12px}.kpis svg{width:30px;height:30px;padding:6px}.roster{grid-template-columns:1fr}.between small{font-size:9px}h2{font-size:16px}.split{gap:0}label{min-width:0}.btn{font-size:12px}}
+
+.journey header { margin-bottom: 10px; }
+.journey-tools .row { margin: 0; }
+.journey-board { margin-top: 12px; padding: 0; overflow: hidden; }
+.journey-board .scroll { max-height: max(240px, calc(100dvh - 178px)); }
+.journey-board th { position: sticky; top: 0; z-index: 1; }
+.journey-board td { font-variant-numeric: tabular-nums; }
+.journey-board td:nth-child(2) { min-width: 160px; }
+.patient-actions { display: flex; flex-wrap: wrap; gap: 5px; max-width: 240px; margin-top: 8px; }
+.patient-actions button, .secondary { padding: 5px 9px; font-size: 12px; }
+.secondary { color: #14544f; background: #e7f3f0; }
+.secondary:hover { color: white; }
+dialog { border: 1px solid #cbdbe5; border-radius: 14px; padding: 20px; color: inherit; width: min(420px, 92vw); white-space: normal; }
+dialog::backdrop { background: #102e436b; }
+dialog form { display: block; }
+.toast { position: fixed; z-index: 4; right: 16px; bottom: 12px; max-width: min(440px, 90vw); box-shadow: 0 3px 14px #102e4340; pointer-events: none; }
+.error, [data-error] { background: #ffe6e7; color: #8e2330; padding: 10px; border-radius: 8px; }
+@media (max-width: 860px) { .journey-board .scroll { max-height: max(220px, calc(100dvh - 255px)); } }
+
+/* The table owns both scroll axes so the toolbar stays in view. */
+.journey { display: flex; flex-direction: column; height: 100dvh; }
+.journey main, .journey #workspace-content, .journey-board {
+ display: flex;
+ flex-direction: column;
+ flex: 1;
+ min-height: 0;
+}
+.journey main { padding-block: 18px; }
+.journey-board { margin-bottom: 0; }
+.journey-board .scroll { max-height: none; flex: 1; }
+.journey-board table { border-collapse: separate; border-spacing: 0; }
+.journey-board th { box-shadow: inset 0 -1px #dfe8ee; }
+.journey-board td { padding: 12px 10px; }
+.journey-board td:nth-child(3) { min-width: 240px; }
+.journey-board .alert { margin-bottom: 0; padding: 6px 9px; font-size: 12px; }
+.journey-board #empty { padding-inline: 16px; }
+.patient-actions form { display: block; margin: 0; }
+.patient-actions form:not(:first-child) button { background: #ecf2f6; color: #23475d; }
+.patient-actions form:not(:first-child) button:hover { background: #d7e6ef; }
+button:disabled { opacity: .6; cursor: progress; }
+dialog form { margin: 0; }
+.journey-tools input { flex: 1; max-width: 360px; }
+@media (max-width: 860px) {
+ .journey aside { flex: none; }
+ .journey header small:first-child { display: none; }
+ .journey header { flex-direction: row; align-items: center; font-size: 11px; }
+ .journey header h1 { font-size: 20px; }
+ .journey-tools .row { display: grid; grid-template-columns: 1fr 1fr; }
+ .journey-tools input, .journey-tools select { font-size: 13px; padding: 8px; }
+ .journey-board td:nth-child(2) { min-width: 124px; }
+ .journey-board .alert { min-width: 0; max-width: 145px; }
+}
+@media (max-height: 500px) {
+ .journey { min-height: 470px; }
+}

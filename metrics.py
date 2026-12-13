@@ -2,14 +2,15 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from db import cfg, local, rows
-from hrms import appointments
+from hrms import appointments, states
 
-categories = [
-    "Missed token",
-    "Hall 2 coordination",
-    "Repeated assessment",
-    "Different doctor",
-]
+issue_labels = {
+    "Missed token": "Missed Queue / Token",
+    "Hall 2 coordination": "Waiting Hall Coordination",
+    "Repeated assessment": "Repeated Vitals / Investigation",
+    "Different doctor": "Wrong Doctor Allocation",
+}
+categories = list(issue_labels.values())
 
 
 def average(values):
@@ -34,8 +35,8 @@ def stats(visits):
         "New patients": new,
         "Follow-ups": len(visits) - new,
         "Waiting": sum(not v["start"] for v in visits),
-        "In consultation": sum(bool(v["start"] and not v["finish"]) for v in visits),
-        "Completed": sum(bool(v["finish"]) for v in visits),
+        states[7]: sum(bool(v["start"] and not v["finish"]) for v in visits),
+        states[8]: sum(bool(v["finish"]) for v in visits),
         "Avg wait · min": average(wait),
         "Max wait · min": round(max(wait), 1) if wait else "—",
     }
@@ -58,6 +59,8 @@ def report(day):
     )
     ages = [(date - local(i["at"]).date()).days for i in issues]
     recent = [i for i, a in zip(issues, ages) if not a]
+    for issue in recent:
+        issue["category"] = issue_labels.get(issue["category"], issue["category"])
     times = [x["minutes"] for x in recent if x["minutes"] is not None]
     counts, stages = stats(appointments.getAppointments(day))
     return {

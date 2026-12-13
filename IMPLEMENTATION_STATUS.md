@@ -10,3 +10,13 @@ Phase 6 complete for the academic demo. Nine unittest cases passed covering scen
 
 ## Remaining work
 Pilot readiness is outside the demo. Use a fresh synthetic day for demonstrations. Close consultations before midnight. See README for limits including same-day boards, shared doctor scope and pending lab reconciliation. Next, review workflows with KHIMS and obtain API contracts and sandbox credentials before replacing the local adapter.
+
+## Patient Journey workflow refinement
+
+Patient Journey, Doctor Dashboard, Nurse Dashboard and Settings save routine changes asynchronously. Patient Journey preserves search, filters, sorting and table scroll. Open tabs in the same browser receive update notifications. Visible dashboards also poll every 30 seconds when idle. Stale workflow forms are rejected using the latest patient event ID.
+
+Journey actions reuse the consultation and status handlers. Calls, vitals completion, consultation starts and exits use server time. Nurses can record measurements after marking vitals complete without replacing the completion time. Completing a consultation records an actual exit. Starting the next consultation still infers an exit for an open consultation in that doctor's lane. Administrators must supply a reason for status or exit corrections. Recorded clinical milestones constrain allowable transitions.
+
+Issue dialogs record the patient, staff member and incident time. Measured minutes are optional. Analytics maps legacy category labels to the current four labels.
+
+Verified 13 automated tests, template packaging, Ruff, JavaScript syntax and Chromium interactions using a synthetic database. Browser checks covered scroll preservation, sticky headings, issue logging, Rohit Sharma's completion, the status selector, Doctor Dashboard saves, updates in both directions across tabs and a 390 px viewport.

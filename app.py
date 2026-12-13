@@ -10,7 +10,7 @@ from admin import settings
 from db import audit, cfg, connect, local, now, one, rows, sql, today
 from hrms import WarningInput, appointments, patients
 from metrics import categories, report, stats
-from operations import board, clinical, queue_action, recommend, states
+from operations import board, clinical, journey_action, recommend, states
 
 app = Flask(__name__)
 app.config.update(
@@ -81,6 +81,7 @@ def view(page):
     session.setdefault("csrf", secrets.token_urlsafe())
     f = request.form
     post = request.method == "POST"
+    asynchronous = request.headers.get("Accept") == "application/json"
     if post and f.get("csrf") != session["csrf"]:
         abort(403)
     if page == "login":
@@ -119,6 +120,8 @@ def view(page):
                 if not re.fullmatch("[0-9]{10}", mobile):
                     raise WarningInput("Enter a 10-digit number.")
                 session["mobile"] = mobile
+                if asynchronous:
+                    return {"message": "Search complete"}
                 return redirect("/add")
             if post:
                 pid = (
@@ -145,27 +148,47 @@ def view(page):
             clinicalAccess=g.user["role"] in ["admin", "doctor"],
             patients=patients,
         )
+        if page in ("journey", "doctor", "nurse"):
+            # A monotonic event ID protects an open form against concurrent updates.
+            activity = {
+                r["id"]: r
+                for r in rows(
+                    """select e.id, max(e.rowid) revision,
+                   max(case when e.action=? then e.at end) called
+                   from events e join visits v using(id) where v.day=? group by e.id""",
+                    states[4],
+                    today(),
+                )
+            }
+            for v in visits:
+                v.update(activity.get(v["id"], {"revision": 0, "called": None}))
         for v in visits:
             past = next(
                 (h for h in patients.getPatientHistory(v["pid"]) if h["id"] != v["id"]),
                 {},
             )
             v.update(past=past, rec=recommend(past, docs))
-            if page == "doctor":
+            if page in ("doctor", "nurse"):
                 v["measure"] = one("select * from vitals where id=?", v["id"])
+            if page == "journey":
+                v["issues"] = one(
+                    "select count(*) as n from issues where id=?", v["id"]
+                )["n"]
             if page == "doctor":
                 v["notes"] = one(
                     "select summary,report from consult where id=?", v["id"]
                 )
-        if post and page in ["doctor", "nurse"]:
-            clinical(
-                page, next((v for v in visits if str(v["id"]) == field("id")), {}), f
-            )
-        if post and page == "journey":
+        if post and page in ("journey", "doctor", "nurse"):
             v = next((v for v in visits if str(v["id"]) == field("id")), {})
             if not v:
-                raise ValueError
-            if "category" in f:
+                raise WarningInput("This visit is no longer on today's board.")
+            if "revision" in f and int(f["revision"]) != v["revision"]:
+                raise WarningInput(
+                    "The record changed. Refresh and review it before saving."
+                )
+            if page != "journey":
+                clinical(page, v, f)
+            elif "category" in f:
                 minutes = float(f["minutes"]) if f.get("minutes") else None
                 if field("category") not in categories or (
                     minutes is not None and not 0 <= minutes <= 1440
@@ -181,7 +204,7 @@ def view(page):
                     f.get("notes", "")[:300],
                 )
             else:
-                queue_action(v, f)
+                journey_action(v, f)
         data.update(categories=categories, counts=stats(visits)[0])
         if page == "analytics":
             data.update(report(request.args.get("date") or today()))
@@ -196,6 +219,8 @@ def view(page):
         if post:
             audit(page, str(int(f["id"])) if "id" in f else "")
             g.db.commit()
+            if asynchronous:
+                return {"message": "Saved successfully"}
             flash("Saved successfully")
             return redirect("/" + page)
     except (
@@ -206,11 +231,14 @@ def view(page):
         OverflowError,
     ) as e:
         g.db.rollback()
-        flash(
+        message = (
             str(e)
-            if type(e) == WarningInput
-            else "Check the values or duplicate records."
+            if isinstance(e, WarningInput)
+            else "Check the values or current patient status."
         )
+        if asynchronous:
+            return {"message": message}, 422
+        flash(message)
         return redirect("/" + page)
     return render_template(
         "base.html",
