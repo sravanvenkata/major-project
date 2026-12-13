@@ -58,7 +58,7 @@ def view(page):
     session['mobile']=field('mobile')
     return redirect('/add')
    if post:
-    pid=field('pid') if 'pid' in f else patients.createPatient(*(field(k) for k in ['name','age','sex','mobile','address']))['pid']
+    pid=int(field('pid')) if 'pid' in f else patients.createPatient(*(field(k) for k in ['name','age','sex','mobile','address']))['pid']
     i,token=appointments.createAppointment(pid)
     audit('Register',i)
     g.db.commit()
@@ -68,6 +68,14 @@ def view(page):
    data.update(matches=patients.searchByMobile(session.get('mobile')),history=patients.getPatientHistory)
   visits,docs=board()
   data.update(visits=visits,docs=docs,states=states)
+  data.update(recommend=recommend,clinicalAccess=g.user["role"] in ["admin","doctor"],patients=patients)
+  for v in visits:
+   past=next((h for h in patients.getPatientHistory(v["pid"]) if h["id"]!=v["id"]),{})
+   v.update(past=past,rec=recommend(past,docs))
+   if page=="doctor":v["measure"]=one("select * from vitals where id=?",v["id"])
+   if page=="doctor":v["notes"]=one("select summary,report from consult where id=?",v["id"])
+  if post and page in ["doctor","nurse"]:
+   clinical(page,next((v for v in visits if str(v["id"])==field("id")),{}),f,docs)
   if post and page=="journey":
    v=next((v for v in visits if str(v["id"])==field("id")),{})
    queue_action(v,f)

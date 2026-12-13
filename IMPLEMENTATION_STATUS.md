@@ -1,3 +1,4 @@
 - Phase 1 · Schema, sessions, sidebar and role checks passed
 - Phase 2 · Mock HRMS, registration, shared mobile and duplicate checks passed
 - Phase 3 · Two halls, status changes, parallel slots and lunch checks passed
+- Phase 4 · Vitals, consultations, exit inference and follow-up access checks passed

@@ -53,6 +53,58 @@ def queue_action(v,f):
  if state=='Missed' and v['state']!=state:sql('update queue set misses=misses+1 where id=?',v['id'])
  did=int(f['did']) if f.get('did') else None
  if did and did!=v['did'] and not doctors.getDoctorAvailability(did):raise ValueError
- # allocation
+ allocation(v,did,f)
  sql('update queue set hall=?,did=? where id=?',int(f['hall']),did,v['id'])
  event(v['id'],state)
+
+def recommend(h,docs):
+ if not h:return {}
+ available=[d for d in docs if d['available'] and d['specialty']==h['specialty']]
+ return min(available,key=lambda d:(d['id']!=h['did'],d['next']),default={})
+
+def allocation(v,did,f):
+ if did and did!=v['did'] and v['past'] and did!=v['rec'].get('id'):
+  reason=f.get('reason','').strip()
+  if not reason or len(reason)>200:raise WarningInput('Give a reason for overriding the recommendation.')
+  audit('Allocation override',f"{v['id']} → {did}: {reason}")
+
+def clinical(page,v,f,docs):
+ i=v['id']
+ t=now()
+ if page=='nurse':
+  if v['taken'] or v['state'] not in states[:2]:raise ValueError
+  h,w,temp,o=[float(f[k]) for k in ('height','weight','temp','oxygen')]
+  if not (20<=h<=260 and 0<w<=500 and 25<=temp<=50 and 0<=o<=100 and re.fullmatch(r'[1-9]\d{1,2}/[1-9]\d{1,2}',f['bp'])):raise WarningInput('Check measurements and BP format (120/80).')
+  sql('insert into vitals values(?,?,?,?,?,?,?,?)',i,t,f['bp'],h,w,temp,o,round(w/(h/100)**2,1))
+  event(i,states[2])
+  return
+ if 'start' in f:
+  if v['state'] not in states[2:5]:raise ValueError
+  did=int(f['did'])
+  if not doctors.getDoctorAvailability(did):raise ValueError
+  allocation(v,did,f)
+  current=one('select * from consult where did=? and finish is null',did)
+  if current:
+   sql("update consult set finish=?,source='Inferred' where id=?",t,current['id'])
+   event(current['id'],'Completed')
+  sql('update queue set did=? where id=?',did,i)
+  sql('insert into consult(id,did,start) values(?,?,?)',i,did,t)
+  event(i,'In Consultation')
+ elif 'notes' in f:
+  if not v['start']:raise ValueError
+  due=f.get('due') or None
+  if due:datetime.strptime(due,'%Y-%m-%d')
+  sql('update consult set summary=?,report=? where id=?',f['summary'][:300],f['report'][:300],i)
+  if due or f['assessment']:sql('insert into instructions values(?,?,?)',i,due,f['assessment'][:300])
+  for test in f['tests'][:300].split(','):
+   if test.strip():sql('insert into investigations values(?,?)',i,test.strip())
+ else:
+  if not v['start']:raise ValueError
+  if 'correct' in f:
+   if g.user['role']!='admin':raise ValueError
+   t=int(datetime.fromisoformat(f['exit']).replace(tzinfo=ZoneInfo(cfg()['zone'])).timestamp())
+   if t>now() or one('select id from consult where did=? and id<>? and start>=? and start<?',v['did'],i,v['start'],t):raise ValueError
+   audit('Correct exit',f"{i}: {v['finish']} → {t}")
+  elif v['finish'] or 'close' not in f:raise ValueError
+  sql("update consult set finish=?,source='Recorded' where id=?",t,i)
+  event(i,'Completed')

@@ -19,3 +19,7 @@ if(document.body.matches('.home,.journey,.doctor,.nurse'))setInterval(()=>{
  if(!document.querySelector('details[open],input:focus,select:focus')&&!['find','hall','status','sort'].some(k=>get(k)&&(get(k).selectedIndex>0||k==='find'&&get(k).value)))location.reload()
 },30000)
 document.addEventListener('submit',e=>{if(e.submitter)e.submitter.textContent='Working…'})
+document.querySelectorAll('output').forEach(out=>{
+ const f=out.form
+ f.oninput=()=>{out.value='BMI '+(f.height.value&&f.weight.value?(f.weight.value/(f.height.value/100)**2).toFixed(1):'—')}
+})

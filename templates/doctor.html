@@ -1,0 +1,15 @@
+{% include 'doctors.html' %}
+<p>Starting another consultation with the same doctor infers the previous exit. Record a known exit with Close now.</p>
+{% for v in visits if v.taken %}<details><summary>#{{v.token}} · {{v.name}} · {{v.doctor or 'Unassigned'}} · {{v.state}} · Est. {{v.eta|clock}}</summary>
+{% include 'alert.html' %}
+<p>BP {{v.measure.bp}} · BMI {{v.measure.bmi}} · {{v.measure.temp}} °C · SpO₂ {{v.measure.oxygen}}%</p>
+<form method=post>{{csrf()}}<input type=hidden name=id value="{{v.id}}">
+{% if v.state in states[2:5] %}{% include 'assign.html' %}<button name=start>Start consultation</button>
+{% elif v.start %}Check-in {{v.start|clock}} · Exit {{v.finish|clock}} {{v.source or 'Unknown'}}
+{% if not v.finish %}<button name=close>Close now</button>{% endif %}
+{% if g.user.role=='admin' %}<label>Correct exit · hospital time<input name=exit type=datetime-local step=1></label><button name=correct>Correct exit</button>{% endif %}
+</form><form method=post>{{csrf()}}<input type=hidden name=id value="{{v.id}}">
+{% set h=patients.getPatientHistory(v.pid) %}
+{% for k,label in [('summary','Consultation summary'),('report','Report reference'),('assessment','Append required assessments'),('tests','Append investigations (comma separated)'),('due','Next follow-up')] %}
+{{input(k,label,'date' if k=='due' else 'text',v.notes[k] or '' if k in ['summary','report'] else '',false)}}{% endfor %}<button name=notes>Save instructions</button>
+{% endif %}</form></details>{% else %}<section>No patients assessed yet.</section>{% endfor %}

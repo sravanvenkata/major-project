@@ -1,0 +1,4 @@
+<h2>Today’s follow-ups</h2>
+<div class=split>{% for v in visits if v.past %}<section><b>#{{v.token}} · {{v.name}}</b> · {{v.state}}
+{% include 'alert.html' %}
+{% if clinicalAccess %}<p>Summary · {{v.past.summary or '—'}}<br>Report · {{v.past.report or '—'}}</p>{% endif %}</section>{% else %}No follow-ups registered today.{% endfor %}</div>

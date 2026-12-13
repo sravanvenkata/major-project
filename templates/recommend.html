@@ -1,0 +1,1 @@
+{% if past %}{% set rec=recommend(past[0],docs) %}<p class=notice>Recommended · {{rec.doctor or 'Clinical review required'}} {% if rec %}· {{rec.load}} waiting · Est. {{rec.next|clock}}{% endif %}</p>{% endif %}

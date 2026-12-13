@@ -1,0 +1,1 @@
+<div class=cards>{% for d in docs %}<section><b>{{d.doctor}}</b><p>{{d.current.name or ('Available' if d.available else 'Paused')}}</p>{{d.load}} queued · Est. next {{d.next|clock}}</section>{% endfor %}</div>

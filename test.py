@@ -50,3 +50,30 @@ class Test(unittest.TestCase):
   c=client('admin')
   assert send(c,'journey',id=1,state='Missed',hall=2,did=3).data.count(b'Missed')>1
   assert b'Waiting for Vitals' in send(c,'journey',id=1,state='Reinsert',hall=2,did=3).data
+ def test_workflow(self):
+  c=client('receptionist')
+  n=client('nurse')
+  d=client('doctor')
+  for name in ['Riya','Ravi']:
+   send(c,'add',name=name,age=25,sex='Other',address='Demo',mobile='9111111111')
+   with connect() as db:i=db.execute('select max(id) from visits').fetchone()[0]
+   assert b'Saved successfully' in send(n,'nurse',id=i,bp='120/80',height=170,weight=65,temp=37,oxygen=98).data
+   assert b'Saved successfully' in send(d,'doctor',id=i,start='',did=1).data
+  with connect() as db:
+   a,b=db.execute('select * from consult order by id desc limit 2').fetchall()
+   assert a['finish']==None and b['source']=='Inferred' and b['finish']==a['start']
+ def test_xfollow(self):
+  with app.test_request_context():
+   g.db=connect()
+   g.user={'name':'admin'}
+   p=patients.createPatient('Veena',35,'Female','9123456789','Demo')
+   i,_=appointments.createAppointment(p['pid'],now()-86400)
+   sql('insert into consult values(?,?,?,?,?,?,?)',i,2,now()-86000,now()-85700,'Recorded','private','test')
+   sql("insert into investigations values(?,'CBC')",i)
+   g.db.commit()
+  c=client('receptionist')
+  assert b'Meera' in send(c,'add',mobile=p['mobile'],search='').data
+  resp=send(c,'add',pid=p['pid']);assert b'CBC' in resp.data
+  assert b'CBC' in client('nurse').get('/nurse').data
+  assert b'private' not in c.get('/follow').data
+  assert b'private' in client('doctor').get('/follow').data
