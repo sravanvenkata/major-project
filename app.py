@@ -1,3 +1,4 @@
+from hrms import *
 import secrets
 from flask import Flask,request,session,redirect,render_template,abort,flash
 from werkzeug.security import check_password_hash
@@ -53,6 +54,20 @@ def view(page):
  data=dict(total=one("select count(*) n from visits where day=?",today())["n"])
  try:
   # modules
+  if page=='add':
+   if post and 'search' in f:
+    session['mobile']=field('mobile')
+    return redirect('/add')
+   if post:
+    pid=field('pid') if 'pid' in f else patients.createPatient(*(field(k) for k in ['name','age','sex','mobile','address']))['pid']
+    i,token=appointments.createAppointment(pid)
+    audit('Register',i)
+    g.db.commit()
+    flash(f'Registered · Token #{token}')
+    session.pop('mobile',None)
+    return redirect('/journey')
+   data.update(matches=patients.searchByMobile(session.get('mobile')),history=patients.getPatientHistory)
+  data['visits']=appointments.getAppointments(today())
   if post:
    audit(page,f.get('id','')[:10])
    g.db.commit()
@@ -63,4 +78,3 @@ def view(page):
   flash(str(e) if type(e)==WarningInput else 'Check the values or duplicate records.')
   return redirect('/'+page)
  return render_template('base.html',nav=nav,pages=pages,page=page,day=today(),configRow=cfg(),**data)
-class WarningInput(ValueError):pass

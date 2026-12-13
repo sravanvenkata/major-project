@@ -20,3 +20,16 @@ class Test(unittest.TestCase):
   assert c.get('/settings').status_code==403
   assert c.post('/nurse').status_code==403
   assert b'OP Dashboard' in client('admin').get('/').data
+ def test_registration(self):
+  c=client('receptionist')
+  fields=dict(name='Test Rao',mobile='9000000000',age=30,sex='Male',address='Demo')
+  assert b'Test Rao' in send(c,'add',**fields).data
+  assert b'duplicate' in send(c,'add',**fields).data
+  with app.test_request_context():
+   g.db=connect()
+   pid=patients.createPatient('Family',23,'Other',fields['mobile'],'Demo')['pid']
+   g.db.commit()
+  html=send(c,'add',search='',mobile=fields['mobile']).data
+  assert b'Family' in html and b'Test Rao' in html
+  assert b'Family' in send(c,'add',pid=pid).data
+  assert b'Already registered' in send(c,'add',pid=pid).data

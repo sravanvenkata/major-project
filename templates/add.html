@@ -1,0 +1,8 @@
+<div class=split><section><h2>New patient</h2><form method=post>{{csrf()}}{{input('name','Patient name')}}{{input('age','Age in years','number')}}{{select('sex',['Female','Male','Other'],'Sex')}}{{input('mobile','Mobile number · 10 digits','tel')}}{{input('address','Address')}}<button>Register & issue token</button></form></section>
+<section><h2>Existing patient</h2><form method=post>{{csrf()}}{{input('mobile','Registered mobile','tel',session.mobile)}}<button name=search>Search patients</button></form>
+{% for p in matches %}{% set past=history(p.pid) %}
+<details><summary>{{p.name}} · {{p.age}} / {{p.sex}} · {{'Follow-up' if past else 'New'}}</summary>{{p.ref}}
+{% for h in past %}<p>{{h.day}} · {{h.doctor}} · {{h.tests or 'No investigations'}} · {{h.assessment or ''}}</p>{% endfor %}
+{% include 'recommend.html' ignore missing %}
+<form method=post>{{csrf()}}<button name=pid value="{{p.pid}}">Create OP appointment</button></form></details>
+{% else %}{% if session.mobile %}<p>No matches found.</p>{% endif %}{% endfor %}</section></div>

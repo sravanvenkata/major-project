@@ -1,1 +1,2 @@
 - Phase 1 · Schema, sessions, sidebar and role checks passed
+- Phase 2 · Mock HRMS, registration, shared mobile and duplicate checks passed
