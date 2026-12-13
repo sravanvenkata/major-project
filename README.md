@@ -51,3 +51,19 @@ The tests use temporary databases. The build checks template compilation and pac
 hrms.py implements PatientService, AppointmentService and DoctorService against local tables. Replace the adapter with authenticated calls and a synchronized local visit/doctor projection for queue operations. Obtain KHIMS API documentation, sandbox access, authentication and scopes, patient and doctor identifier mappings, specialty and availability semantics, appointment write/idempotency rules, reports, investigation completion states, timeouts and reconciliation procedures. Configure future HRMS_BASE_URL and HRMS_API_TOKEN through server environment bindings only when implemented. There is no live connection.
 
 This is a synthetic teaching application. The staff doctor role covers all lanes. Matching uses exact specialty and availability with previous-doctor preference. Clinical suitability requires human review. The last completed visit supplies pending instructions without laboratory result reconciliation. The operational board resets by local date, so close open consultations before day end to avoid overnight inference. Report references are text only. Before a pilot, add individual provider restrictions, login throttling, session revocation, TLS, encrypted storage, backups, audit retention, concurrent-load validation, reviewed migrations to a production database, hospital privacy and clinical review. No compliance certification is implied.
+
+## Run on Windows with VS Code
+
+Install Git, Python 3.12, and the Python extension for VS Code. Clone the private repository using your GitHub account, then open the folder in VS Code. Run these commands in a PowerShell terminal.
+
+```powershell
+git clone https://github.com/sravanvenkata/major-project.git
+cd major-project
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt tzdata
+.\.venv\Scripts\python.exe db.py
+.\.venv\Scripts\python.exe seed.py
+.\.venv\Scripts\python.exe -m flask --app app run
+```
+
+Open http://127.0.0.1:5000 and use the demonstration credentials above. The `tzdata` package supplies the Asia/Kolkata time zone on Windows. In VS Code, use **Python: Select Interpreter** and choose `.venv\Scripts\python.exe`. To run the tests, stop the server with Ctrl+C and run `.\.venv\Scripts\python.exe -m unittest -v`.
