@@ -1,0 +1,1 @@
+- Phase 1 · Schema, sessions, sidebar and role checks passed

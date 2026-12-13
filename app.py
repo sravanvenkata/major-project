@@ -1,0 +1,66 @@
+import secrets
+from flask import Flask,request,session,redirect,render_template,abort,flash
+from werkzeug.security import check_password_hash
+from db import *
+app=Flask(__name__)
+app.config.update(SECRET_KEY=os.getenv('SECRET_KEY') or secrets.token_hex(32),SESSION_COOKIE_SAMESITE='Lax',SESSION_COOKIE_SECURE=os.getenv('HTTPS')=='1',PERMANENT_SESSION_LIFETIME=28800,MAX_CONTENT_LENGTH=32768)
+pages={'home':'OP Dashboard','add':'OP Addition','journey':'Patient Journey','follow':'Follow-up Management','nurse':'Nurse Dashboard','doctor':'Doctor Dashboard','analytics':'Analytics','settings':'Settings'}
+rights={'admin':list(pages),'receptionist':'home add journey follow'.split(),'doctor':'home journey follow doctor'.split(),'nurse':'home journey follow nurse'.split()}
+@app.teardown_request
+def close(error):
+ if 'db' in g:g.db.close()
+@app.after_request
+def secure(response):
+ response.headers.update({'Cache-Control':'no-store','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self'; base-uri 'none'"})
+ return response
+@app.template_filter()
+def clock(t):return local(t).strftime('%H:%M:%S') if t else '—'
+def field(k):
+ v=request.form.get(k,'').strip()
+ if not v or len(v)>300:raise ValueError
+ return v
+def audit(action,detail=''):
+ sql('insert into audit values(?,?,?,?)',now(),g.user['name'],action,detail)
+@app.route('/',defaults={'page':'home'},methods=['GET','POST'])
+@app.route('/<page>',methods=['GET','POST'])
+def view(page):
+ g.db=connect()
+ session.setdefault('csrf',secrets.token_urlsafe())
+ f=request.form
+ post=request.method=='POST'
+ if post and f.get('csrf')!=session['csrf']:abort(403)
+ if page=='login':
+  if post:
+   user=one('select * from users where name=? and active=1',f.get('name'))
+   if user and check_password_hash(user['password'],f.get('password','')):
+    session.clear()
+    session.permanent=True
+    session['name']=user['name']
+    g.user=user
+    audit('Login')
+    g.db.commit()
+    return redirect('/')
+   flash('Invalid login')
+  return render_template('base.html')
+ if post:g.db.execute('BEGIN IMMEDIATE')
+ g.user=one('select name,role from users where name=? and active=1',session.get('name'))
+ if not g.user:return redirect('/login')
+ if post and page=='logout':
+  session.clear()
+  return redirect('/login')
+ nav=rights[g.user['role']]
+ if page not in nav:abort(403)
+ data=dict(total=one("select count(*) n from visits where day=?",today())["n"])
+ try:
+  # modules
+  if post:
+   audit(page,f.get('id','')[:10])
+   g.db.commit()
+   flash('Saved successfully')
+   return redirect('/'+page)
+ except (ValueError,sqlite3.IntegrityError,KeyError,OverflowError) as e:
+  g.db.rollback()
+  flash(str(e) if type(e)==WarningInput else 'Check the values or duplicate records.')
+  return redirect('/'+page)
+ return render_template('base.html',nav=nav,pages=pages,page=page,day=today(),configRow=cfg(),**data)
+class WarningInput(ValueError):pass
