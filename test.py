@@ -317,7 +317,14 @@ class Test(unittest.TestCase):
             stamp = local(current["start"]).isoformat()[:19]
         assert (
             b"Saved successfully"
-            in send(c, "doctor", id=current["id"], correct="", exit=stamp).data
+            in send(
+                c,
+                "doctor",
+                id=current["id"],
+                correct="",
+                exit=stamp,
+                reason="Corrected check-out",
+            ).data
         )
         with connect() as db:
             assert (
@@ -326,3 +333,142 @@ class Test(unittest.TestCase):
                 ).fetchone()[0]
                 == 2
             )
+
+    def test_journey_quick_actions_and_incident(self):
+        seed()
+        admin = client("admin")
+        with connect() as db:
+            visit = db.execute(
+                """select v.id,q.state,v.registered from visits v join patients using(pid)
+                join queue q using(id) where name='Rohit Sharma' and state='In Consultation'"""
+            ).fetchone()
+            self.assertIsNotNone(visit)
+            waiting = db.execute(
+                "select id from queue where state='Waiting for Vitals' limit 1"
+            ).fetchone()[0]
+        receptionist = client("receptionist")
+        self.assertIn(
+            b"Only a doctor",
+            send(receptionist, "journey", id=visit["id"], state="Completed").data,
+        )
+        with admin.session_transaction() as session:
+            csrf = session["csrf"]
+
+        def quick(visit_id, **fields):
+            return admin.post(
+                "/journey",
+                headers={"Accept": "application/json"},
+                data={"csrf": csrf, "id": visit_id, **fields},
+            )
+
+        before = now()
+        self.assertEqual(quick(waiting, state="Vitals Completed").status_code, 200)
+        self.assertEqual(quick(waiting, state="Called").status_code, 200)
+        self.assertEqual(
+            quick(
+                waiting, category=categories[0], notes="Quick action test"
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            quick(waiting, state="Registered", reason="Invalid").status_code, 422
+        )
+        self.assertEqual(quick(visit["id"], state="Completed").status_code, 200)
+        self.assertEqual(quick(visit["id"], state="In Consultation").status_code, 422)
+        with connect() as db:
+            self.assertEqual(
+                db.execute("select state from queue where id=?", (waiting,)).fetchone()[
+                    0
+                ],
+                "Called",
+            )
+            self.assertGreaterEqual(
+                db.execute(
+                    "select taken from vitals where id=?", (waiting,)
+                ).fetchone()[0],
+                before,
+            )
+            self.assertGreaterEqual(
+                db.execute(
+                    "select at from events where id=? and action='Called'", (waiting,)
+                ).fetchone()[0],
+                before,
+            )
+            issue = db.execute(
+                "select * from issues where id=? and notes='Quick action test'",
+                (waiting,),
+            ).fetchone()
+            self.assertEqual(issue["staff"], "admin")
+            self.assertIsNone(issue["minutes"])
+            self.assertGreaterEqual(issue["at"], before)
+            consult = db.execute(
+                "select * from consult where id=?", (visit["id"],)
+            ).fetchone()
+            self.assertEqual(consult["source"], "Recorded")
+            self.assertGreaterEqual(consult["finish"], before)
+            self.assertEqual(
+                db.execute(
+                    "select registered from visits where id=?", (visit["id"],)
+                ).fetchone()[0],
+                visit["registered"],
+            )
+        self.assertIn(b"Rohit Sharma", admin.get("/doctor").data)
+        self.assertIn(b"Quick action test", admin.get("/analytics").data)
+
+    def test_journey_start_and_audited_status_correction(self):
+        receptionist = client("receptionist")
+        admin = client("admin")
+        send(
+            receptionist,
+            "add",
+            name="Queue Test",
+            mobile="9000000001",
+            age=24,
+            sex="Other",
+            address="Demo",
+        )
+        self.assertIn(
+            b"Saved successfully",
+            send(admin, "journey", id=1, state="Waiting for Vitals").data,
+        )
+        self.assertIn(
+            b"administrator",
+            send(receptionist, "journey", id=1, state="Registered").data,
+        )
+        self.assertIn(
+            b"correction reason", send(admin, "journey", id=1, state="Registered").data
+        )
+        self.assertIn(
+            b"Saved successfully",
+            send(
+                admin,
+                "journey",
+                id=1,
+                state="Registered",
+                reason="Wrong queue stage selected",
+            ).data,
+        )
+        self.assertIn(
+            b"Saved successfully",
+            send(admin, "journey", id=1, state="Vitals Completed").data,
+        )
+        self.assertIn(
+            b"Saved successfully",
+            send(admin, "journey", id=1, state="In Consultation", did=1, hall=2).data,
+        )
+        with connect() as db:
+            self.assertEqual(
+                db.execute("select hall from queue where id=1").fetchone()[0], 2
+            )
+            start = db.execute("select start from consult where id=1").fetchone()[0]
+            self.assertEqual(
+                db.execute(
+                    "select at from events where id=1 and action='In Consultation'"
+                ).fetchone()[0],
+                start,
+            )
+            correction = db.execute(
+                "select staff,detail from audit where action='Correct status'"
+            ).fetchone()
+            self.assertEqual(correction["staff"], "admin")
+            self.assertIn("Waiting for Vitals → Registered", correction["detail"])

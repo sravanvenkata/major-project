@@ -6,3 +6,21 @@
 @media(min-width:1150px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1149px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){aside{position:static;display:flex;align-items:center;gap:6px;white-space:nowrap;width:100%;padding:10px}aside strong,aside form{margin:0}aside small{display:none}main{margin:0;padding:14px}header{align-items:start;flex-direction:column}header br{display:none}header small{display:block}section,details{padding:14px}.row{gap:6px}.cards{gap:8px}.cards section{padding:12px}.kpis svg{width:30px;height:30px;padding:6px}.roster{grid-template-columns:1fr}.between small{font-size:9px}h2{font-size:16px}.split{gap:0}label{min-width:0}.btn{font-size:12px}}
+
+.journey header { margin-bottom: 10px; }
+.journey-tools .row { margin: 0; }
+.journey-board { margin-top: 12px; padding: 0; overflow: hidden; }
+.journey-board .scroll { max-height: max(240px, calc(100dvh - 178px)); }
+.journey-board th { position: sticky; top: 0; z-index: 1; }
+.journey-board td { font-variant-numeric: tabular-nums; }
+.journey-board td:nth-child(2) { min-width: 160px; }
+.patient-actions { display: flex; flex-wrap: wrap; gap: 5px; max-width: 240px; margin-top: 8px; }
+.patient-actions button, .secondary { padding: 5px 9px; font-size: 12px; }
+.secondary { color: #14544f; background: #e7f3f0; }
+.secondary:hover { color: white; }
+dialog { border: 1px solid #cbdbe5; border-radius: 14px; padding: 20px; color: inherit; width: min(420px, 92vw); white-space: normal; }
+dialog::backdrop { background: #102e436b; }
+dialog form { display: block; }
+.toast { position: fixed; z-index: 4; right: 16px; bottom: 12px; max-width: min(440px, 90vw); box-shadow: 0 3px 14px #102e4340; pointer-events: none; }
+.error, [data-error] { background: #ffe6e7; color: #8e2330; padding: 10px; border-radius: 8px; }
+@media (max-width: 860px) { .journey-board .scroll { max-height: max(220px, calc(100dvh - 255px)); } }

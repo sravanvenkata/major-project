@@ -10,7 +10,7 @@ from admin import settings
 from db import audit, cfg, connect, local, now, one, rows, sql, today
 from hrms import WarningInput, appointments, patients
 from metrics import categories, report, stats
-from operations import board, clinical, queue_action, recommend, states
+from operations import board, clinical, journey_action, recommend, states
 
 app = Flask(__name__)
 app.config.update(
@@ -81,6 +81,7 @@ def view(page):
     session.setdefault("csrf", secrets.token_urlsafe())
     f = request.form
     post = request.method == "POST"
+    asynchronous = request.headers.get("Accept") == "application/json"
     if post and f.get("csrf") != session["csrf"]:
         abort(403)
     if page == "login":
@@ -151,8 +152,17 @@ def view(page):
                 {},
             )
             v.update(past=past, rec=recommend(past, docs))
-            if page == "doctor":
+            if page in ("doctor", "nurse"):
                 v["measure"] = one("select * from vitals where id=?", v["id"])
+            if page == "journey":
+                v["called"] = one(
+                    "select max(at) as at from events where id=? and action=?",
+                    v["id"],
+                    states[4],
+                )["at"]
+                v["issues"] = one(
+                    "select count(*) as n from issues where id=?", v["id"]
+                )["n"]
             if page == "doctor":
                 v["notes"] = one(
                     "select summary,report from consult where id=?", v["id"]
@@ -181,7 +191,7 @@ def view(page):
                     f.get("notes", "")[:300],
                 )
             else:
-                queue_action(v, f)
+                journey_action(v, f)
         data.update(categories=categories, counts=stats(visits)[0])
         if page == "analytics":
             data.update(report(request.args.get("date") or today()))
@@ -196,6 +206,8 @@ def view(page):
         if post:
             audit(page, str(int(f["id"])) if "id" in f else "")
             g.db.commit()
+            if asynchronous:
+                return {"message": "Saved successfully"}
             flash("Saved successfully")
             return redirect("/" + page)
     except (
@@ -206,11 +218,14 @@ def view(page):
         OverflowError,
     ) as e:
         g.db.rollback()
-        flash(
+        message = (
             str(e)
-            if type(e) == WarningInput
-            else "Check the values or duplicate records."
+            if isinstance(e, WarningInput)
+            else "Check the values or current patient status."
         )
+        if asynchronous:
+            return {"message": message}, 422
+        flash(message)
         return redirect("/" + page)
     return render_template(
         "base.html",

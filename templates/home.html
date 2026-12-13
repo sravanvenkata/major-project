@@ -1,5 +1,5 @@
 <div class="row between"><h2>Today’s overview</h2>{% if 'add' in nav %}<a class=btn href=/add>＋ &nbsp; Add patient</a>{% endif %}</div>
-<div class="cards kpis">{% for key,path in [('Registrations','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M19 8v6m-3-3h6'),('Waiting','M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 6v6l4 2'),('In consultation','M2 12h5l3-9 4 18 3-9h5'),('Completed','M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7 12l3 3 7-7')] %}
+<div class="cards kpis">{% for key,path in [('Registrations','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M19 8v6m-3-3h6'),('Waiting','M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 6v6l4 2'),('In Consultation','M2 12h5l3-9 4 18 3-9h5'),('Completed','M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7 12l3 3 7-7')] %}
 <section><svg width=42 height=42 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=1.8 stroke-linecap=round stroke-linejoin=round><path d="{{path}}"/></svg>{{key}}<h1>{{counts[key]}}</h1></section>{% endfor %}</div>
 <div class="row between"><h2>Doctor workload</h2><small>● &nbsp; AUTO-REFRESH · 30 SEC</small></div>
 {% include 'doctors.html' %}

@@ -1,0 +1,51 @@
+{% macro action(state,label,confirm='') %}
+<form method="post" {% if confirm %}data-confirm="{{confirm}}"{% endif %}>
+{{csrf()}}<input type="hidden" name="id" value="{{v.id}}">
+<button name="state" value="{{state}}">{{label}}</button>
+</form>
+{% endmacro %}
+<div class="patient-actions">
+{% if v.state == states[7] and clinicalAccess %}
+{{action(states[8], 'Complete consultation', 'Record the current time as the consultation exit?')}}
+{% elif v.state in states[:5] %}
+{% if v.state in states[:2] and g.user.role in ['admin','nurse'] %}
+{{action(states[2], 'Mark vitals completed', 'Confirm vitals have already been assessed?')}}
+{% endif %}
+{% if v.state in states[2:4] %}{{action(states[4], 'Mark called')}}{% endif %}
+{% if v.state == states[4] and clinicalAccess and v.did %}
+{{action(states[7], 'Start consultation', 'Start consultation with the assigned doctor?')}}
+{% endif %}
+{{action(states[5], 'Mark away')}}{{action(states[6], 'Mark missed')}}
+{% elif v.state in states[5:7] %}{{action('Reinsert', 'Reinsert')}}
+{% endif %}
+{% if v.state not in states[-2:] or g.user.role == 'admin' %}
+<button type="button" class="secondary" data-dialog="update-{{v.id}}">Update</button>
+{% endif %}
+<button type="button" class="secondary" data-dialog="issue-{{v.id}}">Log issue{% if v.issues %} · {{v.issues}}{% endif %}</button>
+</div>
+<dialog id="issue-{{v.id}}" aria-labelledby="issue-title-{{v.id}}">
+<h2 id="issue-title-{{v.id}}">Log issue · {{v.name}}</h2>
+<form method="post">
+{{csrf()}}<input type="hidden" name="id" value="{{v.id}}">
+{{select('category',categories,'Issue category')}}
+{{input('minutes','Measured minutes (optional)','number','',false)}}
+{{input('notes','Notes (optional)','text','',false)}}
+<button>Record issue</button> <button type="button" class="secondary" data-dismiss>Cancel</button>
+</form>
+</dialog>
+<dialog id="update-{{v.id}}" aria-labelledby="update-title-{{v.id}}">
+<h2 id="update-title-{{v.id}}">Update · {{v.name}}</h2>
+<form method="post">{{csrf()}}<input type="hidden" name="id" value="{{v.id}}">
+<label>Status<select name="state">{% for state in states %}<option {{'selected' if v.state==state}}>{{state}}</option>{% endfor %}</select></label>
+{% if v.state not in states[-2:] %}
+<label>Waiting hall<select name="hall">{% for n in [1,2] %}<option value="{{n}}" {{'selected' if n==v.hall}}>Hall {{n}}</option>{% endfor %}</select></label>
+{% with show_reason=false %}{% include 'assign.html' %}{% endwith %}
+{% elif g.user.role=='admin' %}
+{{input('exit','Correct exit · hospital time','datetime-local','',false)}}
+{% endif %}
+{{input('reason','Reason for correction or allocation override','text','',false)}}
+{% if v.state != states[8] %}<button>Save update</button>{% endif %}
+{% if v.state in states[-2:] and g.user.role=='admin' %}<button name="correct">Correct exit</button>{% endif %}
+<button type="button" class="secondary" data-dismiss>Cancel</button>
+</form>
+</dialog>

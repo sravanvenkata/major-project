@@ -7,9 +7,11 @@
 {% for key in nav %}<a class="{{'active' if page==key}}" href="/{{key}}"><span>{{['▦','⊕','⇄','↻','♡','✚','▥','⚙'][(pages.keys()|list).index(key)]}}</span>{{pages[key]}}</a>{% endfor %}
 <form method=post action=/logout>{{csrf()}}<button>Sign out · {{g.user.name}}</button></form></aside>{% endif %}
 <main>
+{% if page %}<p id="feedback" class="notice toast" role="status" hidden></p>{% endif %}
 {% for msg in get_flashed_messages() %}<p class=notice>{{msg}}</p>{% endfor %}
 {% if not page %}<section><strong><i>✚</i> KHIMS</strong><h1>Staff sign in</h1><p>OPD operations · Synthetic demo</p><form method=post>{{csrf()}}{{input('name','Username')}}{{input('password','Password','password')}}<button>Sign in →</button></form></section>
 {% else %}
 <header><div><small>KHIMS HOSPITAL &nbsp; / &nbsp; OUTPATIENT CARE</small><h1>{{pages[page]}}</h1></div><div>{{day}} · {{configRow.zone}}<br><small>Synthetic demo · {{g.user.role}}</small></div></header>
-{% include page+'.html' ignore missing %}
+{% if page == "journey" %}<div class="journey-tools" data-context>{% include "filters.html" %}</div>{% endif %}
+<div id="workspace-content">{% include page+'.html' ignore missing %}</div>
 {% endif %}</main></body></html>
