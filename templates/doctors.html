@@ -1,3 +1,3 @@
 <div class="cards roster">{% for d in docs %}<section><div class=row><span class=avatar>{{d.doctor.split()[-1][0]}}</span><div><b>{{d.doctor}}</b><br>{{d.specialty}}</div></div>
-<p><span class="badge {{'s6' if not d.available else 's7' if d.current else 's8'}}">{{'Paused' if not d.available else 'In consultation' if d.current else 'Available'}}</span> &nbsp; {{d.load}} queued</p>
+<p><span class="badge {{'s6' if not d.available else 's7' if d.current else 's8'}}">{{'Paused' if not d.available else states[7] if d.current else 'Available'}}</span> &nbsp; {{d.load}} queued</p>
 {% if page=='doctor' %}<p>Current · {{d.current.name or '—'}}</p>{% endif %}Est. next · {{d.next|stamp}}</section>{% endfor %}</div>

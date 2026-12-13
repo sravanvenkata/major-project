@@ -5,6 +5,18 @@ from flask import g
 
 from db import local, now, one, rows, sql
 
+states = [
+    "Registered",
+    "Waiting for Vitals",
+    "Vitals Completed",
+    "Waiting for Doctor",
+    "Called",
+    "Temporarily Away",
+    "Missed",
+    "In Consultation",
+    "Completed",
+]
+
 
 class WarningInput(ValueError):
     pass
@@ -80,7 +92,7 @@ class AppointmentService:
             kind,
         ).lastrowid
         sql("insert into queue(id) values(?)", i)
-        sql("insert into events values(?,?,?,?)", i, t, "Registered", g.user["name"])
+        sql("insert into events values(?,?,?,?)", i, t, states[0], g.user["name"])
         return i, token
 
     def getAppointments(self, day):
